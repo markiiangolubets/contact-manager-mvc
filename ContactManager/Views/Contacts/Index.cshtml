@@ -1,0 +1,162 @@
+﻿
+@model List<ContactManager.Models.Contact>
+
+<h2>Contact Manager</h2>
+
+<form method="post" enctype="multipart/form-data" asp-controller="Contacts" asp-action="UploadCsv">
+    <input type="file" name="file" class="form-control mb-2" />
+    <button class="btn btn-primary">Upload CSV</button>
+</form>
+
+
+<hr />
+
+<input id="search" type="text" class="form-control mb-3" placeholder="Search..." />
+
+<table id="contacts" class="table table-bordered">
+    <thead>
+        <tr>
+            <th data-col="Name">Name</th>
+            <th data-col="DateOfBirth">Date of Birth</th>
+            <th data-col="Married">Married</th>
+            <th data-col="Phone">Phone</th>
+            <th data-col="Salary">Salary</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        @foreach (var c in Model)
+        {
+            <tr data-id="@c.Id">
+                <td class="editable" data-field="Name">@c.Name</td>
+                <td class="editable" data-field="DateOfBirth">@c.DateOfBirth.ToShortDateString()</td>
+                <td class="editable" data-field="Married">@c.Married</td>
+                <td class="editable" data-field="Phone">@c.Phone</td>
+                <td class="editable" data-field="Salary">@c.Salary</td>
+                <td>
+                    <button class="btn btn-danger delete">Delete</button>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@section Scripts {
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+
+    <script>
+
+        // =============================
+        //     Client-side Filtering
+        // =============================
+        $("#search").on("input", function () {
+            let val = $(this).val().toLowerCase();
+            $("#contacts tbody tr").filter(function () {
+                $(this).toggle($(this).text().toLowerCase().includes(val));
+            });
+        });
+
+        // =============================
+        //      Column Sorting ↑↓
+        // =============================
+        let sortDirections = {}; // store sort state for each column
+
+        $("th[data-col]").on("click", function () {
+            let th = $(this);
+            let idx = th.index();
+            let table = $("#contacts tbody");
+            let rows = table.children("tr").get();
+            let colName = th.data("col");
+
+            // Toggle sorting direction
+            sortDirections[colName] = !sortDirections[colName];
+            let ascending = sortDirections[colName];
+
+            // Remove previous markers
+            $("th[data-col]").removeClass("sorted-asc sorted-desc");
+
+            // Add marker class
+            th.addClass(ascending ? "sorted-asc" : "sorted-desc");
+
+            rows.sort(function (a, b) {
+                let A = $(a).children().eq(idx).text().trim();
+                let B = $(b).children().eq(idx).text().trim();
+
+                // Detect numeric
+                if (!isNaN(A) && !isNaN(B) && A !== "" && B !== "") {
+                    return ascending ? Number(A) - Number(B) : Number(B) - Number(A);
+                }
+
+                // Detect date
+                if (!isNaN(Date.parse(A)) && !isNaN(Date.parse(B))) {
+                    return ascending
+                        ? new Date(A) - new Date(B)
+                        : new Date(B) - new Date(A);
+                }
+
+                // Default string sort
+                return ascending
+                    ? A.localeCompare(B)
+                    : B.localeCompare(A);
+            });
+
+            $.each(rows, function (_, row) {
+                table.append(row);
+            });
+        });
+
+        // =============================
+        //      Inline Editing
+        // =============================
+        $(".editable").click(function () {
+            let td = $(this);
+            if (td.find("input").length) return;
+
+            let old = td.text();
+            let input = $("<input>").val(old);
+            td.html(input);
+
+            input.blur(function () {
+                let newVal = $(this).val();
+                td.html(newVal);
+
+                let id = td.closest("tr").data("id");
+                let field = td.data("field");
+
+                $.post("/Contacts/UpdateField",
+                    { id: id, field: field, value: newVal });
+            });
+        });
+
+        // =============================
+        //          Delete Row
+        // =============================
+        $(".delete").click(function () {
+            let row = $(this).closest("tr");
+            let id = row.data("id");
+
+            $.post("/Contacts/Delete/" + id, function () {
+                row.remove();
+            });
+        });
+
+    </script>
+
+    <style>
+        /* Visual sorting markers */
+
+        th.sorted-asc::after {
+            content: " ↑";
+            color: green;
+            font-weight: bold;
+        }
+
+        th.sorted-desc::after {
+            content: " ↓";
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+}
+
